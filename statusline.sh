@@ -175,16 +175,6 @@ if [ -n "$seven_day_pct" ]; then
     [ -n "$seven_day_remaining" ] && out+=" ${dim}in ${seven_day_remaining}${reset}"
 fi
 
-# Peak indicator (Mon-Fri 5:00-10:59 PT)
-pt_date=$(TZ=America/Los_Angeles date +"%u %H")
-pt_dow=${pt_date%% *}
-pt_hour=${pt_date#* }
-pt_hour=${pt_hour#0}
-
-if [ "$pt_dow" -le 5 ] && [ "$pt_hour" -ge 5 ] && [ "$pt_hour" -lt 11 ]; then
-    out+="${sep}${red}peak${reset}"
-fi
-
 # Version
 version=$(echo "$input" | jq -r '.version // empty')
 if [ -n "$version" ]; then

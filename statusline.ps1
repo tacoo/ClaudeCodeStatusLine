@@ -158,20 +158,6 @@ if ($null -ne $sevenDayPct) {
     if ($sevenDayRemaining) { $out += " ${dim}in ${sevenDayRemaining}${reset}" }
 }
 
-# Peak indicator (Mon-Fri 5:00-10:59 PT)
-try {
-    $ptZone = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
-    $ptNow  = [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $ptZone)
-    $ptDow  = [int]$ptNow.DayOfWeek  # 0=Sun..6=Sat
-    $ptHour = $ptNow.Hour
-
-    $isWeekday = ($ptDow -ge 1 -and $ptDow -le 5)
-    $isPeakHour = ($ptHour -ge 5 -and $ptHour -lt 11)
-    if ($isWeekday -and $isPeakHour) {
-        $out += "${sep}${red}peak${reset}"
-    }
-} catch {}
-
 # Version
 $version = $data.version
 if ($version) {
