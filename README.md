@@ -13,11 +13,14 @@ A custom status line for [Claude Code](https://claude.com/claude-code) that disp
 | **CWD@Branch** | Current folder name and git branch (if in a repo) |
 | **Tokens** | Used / total context window tokens |
 | **% Used / Remain** | Context window usage percentage |
+| **Cache** | Minutes until the prompt cache (context) expires, or `cold` once it has expired |
 | **5h** | 5-hour rate limit usage with progress bar and remaining time |
 | **7d** | 7-day rate limit usage with progress bar and remaining time |
 | **Version** | Claude Code version (e.g., v2.1.80) |
 
 Progress bars change color based on usage: green → orange → yellow → red.
+
+`refreshInterval` (seconds) keeps the cache countdown ticking while Claude Code is idle; without it the status line only updates on new activity.
 
 ## Requirements
 
@@ -56,7 +59,8 @@ Claude Code will save the script and configure `settings.json` for you automatic
    {
      "statusLine": {
        "type": "command",
-       "command": "~/.claude/statusline.sh"
+       "command": "~/.claude/statusline.sh",
+       "refreshInterval": 30
      }
    }
    ```
@@ -83,7 +87,8 @@ Claude Code will save the script and configure `settings.json` for you automatic
    {
      "statusLine": {
        "type": "command",
-       "command": "powershell -ExecutionPolicy Bypass -File \"%USERPROFILE%\\.claude\\statusline.ps1\""
+       "command": "powershell -ExecutionPolicy Bypass -File \"%USERPROFILE%\\.claude\\statusline.ps1\"",
+       "refreshInterval": 30
      }
    }
    ```

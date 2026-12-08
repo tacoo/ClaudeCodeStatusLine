@@ -1,9 +1,9 @@
 #!/bin/bash
-# Single line: CWD@branch | tokens | %used | %remain | 5h bar in Xh | 7d bar in Xd
+# Single line: CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
 
 set -f  # disable globbing
 
-VERSION="1.0.2"
+VERSION="1.0.3"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -148,6 +148,20 @@ out+=" ${dim}|${reset} "
 out+="${green}${pct_used}%${reset} ${dim}used${reset}"
 out+=" ${dim}|${reset} "
 out+="${cyan}${pct_remain}%${reset} ${dim}remain${reset}"
+
+# Prompt cache (context) timeout in minutes
+cache_expires=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty | floor')
+if [ -n "$cache_expires" ]; then
+    cache_diff=$(( cache_expires - $(date +%s) ))
+    if [ "$cache_diff" -gt 0 ]; then
+        cache_mins=$(( (cache_diff + 59) / 60 ))
+        cache_color="$green"
+        [ "$cache_mins" -le 1 ] && cache_color="$yellow"
+        out+=" ${dim}|${reset} ${dim}cache${reset} ${cache_color}${cache_mins}m${reset}"
+    else
+        out+=" ${dim}|${reset} ${dim}cache${reset} ${red}cold${reset}"
+    fi
+fi
 
 # ===== Rate limits from status line JSON =====
 sep=" ${dim}|${reset} "

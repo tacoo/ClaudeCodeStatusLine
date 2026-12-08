@@ -1,10 +1,10 @@
-# Single line: CWD@branch | tokens | %used | %remain | 5h bar in Xh | 7d bar in Xd
+# Single line: CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
 # Windows-only PowerShell version of statusline.sh
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.5"
+$Version = "1.0.6"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -130,6 +130,19 @@ $out += $sep
 $out += "${green}${pctUsed}%${reset} ${dim}used${reset}"
 $out += $sep
 $out += "${cyan}${pctRemain}%${reset} ${dim}remain${reset}"
+
+# Prompt cache (context) timeout in minutes
+$cacheExpires = $data.prompt_cache.expires_at
+if ($null -ne $cacheExpires) {
+    $cacheDiff = [long][math]::Floor([double]$cacheExpires) - [long]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    if ($cacheDiff -gt 0) {
+        $cacheMins = [long][math]::Ceiling($cacheDiff / 60)
+        $cacheColor = if ($cacheMins -le 1) { $yellow } else { $green }
+        $out += "${sep}${dim}cache${reset} ${cacheColor}${cacheMins}m${reset}"
+    } else {
+        $out += "${sep}${dim}cache${reset} ${red}cold${reset}"
+    }
+}
 
 # ===== Rate limits from status line JSON =====
 $barWidth = 6
