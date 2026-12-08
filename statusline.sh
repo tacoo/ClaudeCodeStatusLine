@@ -1,9 +1,10 @@
 #!/bin/bash
-# Single line: CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 
 set -f  # disable globbing
 
-VERSION="1.0.3"
+VERSION="1.0.4"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -128,26 +129,25 @@ current=$(( input_tokens + cache_create + cache_read ))
 used_tokens=$(format_tokens $current)
 total_tokens=$(format_tokens $size)
 
-# ===== Build single-line output =====
-out=""
+# ===== Build segments =====
+segments=()
+sep=" ${dim}|${reset} "
 
 # Current working directory
 cwd=$(echo "$input" | jq -r '.cwd // empty')
 if [ -n "$cwd" ]; then
     display_dir="${cwd##*/}"
     git_branch=$(git -C "${cwd}" rev-parse --abbrev-ref HEAD 2>/dev/null)
-    out+="${cyan}${display_dir}${reset}"
+    seg="${cyan}${display_dir}${reset}"
     if [ -n "$git_branch" ]; then
-        out+="${dim}@${reset}${green}${git_branch}${reset}"
+        seg+="${dim}@${reset}${green}${git_branch}${reset}"
     fi
+    segments+=("$seg")
 fi
 
-out+=" ${dim}|${reset} "
-out+="${orange}${used_tokens}/${total_tokens}${reset}"
-out+=" ${dim}|${reset} "
-out+="${green}${pct_used}%${reset} ${dim}used${reset}"
-out+=" ${dim}|${reset} "
-out+="${cyan}${pct_remain}%${reset} ${dim}remain${reset}"
+segments+=("${orange}${used_tokens}/${total_tokens}${reset}")
+segments+=("${green}${pct_used}%${reset} ${dim}used${reset}")
+segments+=("${cyan}${pct_remain}%${reset} ${dim}remain${reset}")
 
 # Prompt cache (context) timeout in minutes
 cache_expires=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty | floor')
@@ -157,14 +157,16 @@ if [ -n "$cache_expires" ]; then
         cache_mins=$(( (cache_diff + 59) / 60 ))
         cache_color="$green"
         [ "$cache_mins" -le 1 ] && cache_color="$yellow"
-        out+=" ${dim}|${reset} ${dim}cache${reset} ${cache_color}${cache_mins}m${reset}"
+        segments+=("${dim}cache${reset} ${cache_color}${cache_mins}m${reset}")
     else
-        out+=" ${dim}|${reset} ${dim}cache${reset} ${red}cold${reset}"
+        segments+=("${dim}cache${reset} ${red}cold${reset}")
     fi
 fi
 
+# Preferred line break when everything does not fit on one line
+segments+=("BREAK")
+
 # ===== Rate limits from status line JSON =====
-sep=" ${dim}|${reset} "
 bar_width=6
 
 # 5-hour limit
@@ -174,8 +176,9 @@ if [ -n "$five_hour_pct" ]; then
     five_hour_remaining=$(format_remaining "$five_hour_reset")
     five_hour_bar=$(build_bar "$five_hour_pct" "$bar_width")
 
-    out+="${sep} ${five_hour_bar} ${cyan}${five_hour_pct}%${reset}"
-    [ -n "$five_hour_remaining" ] && out+=" ${dim}in ${five_hour_remaining}${reset}"
+    seg=" ${five_hour_bar} ${cyan}${five_hour_pct}%${reset}"
+    [ -n "$five_hour_remaining" ] && seg+=" ${dim}in ${five_hour_remaining}${reset}"
+    segments+=("$seg")
 fi
 
 # 7-day limit
@@ -185,17 +188,73 @@ if [ -n "$seven_day_pct" ]; then
     seven_day_remaining=$(format_remaining "$seven_day_reset")
     seven_day_bar=$(build_bar "$seven_day_pct" "$bar_width")
 
-    out+="${sep} ${seven_day_bar} ${cyan}${seven_day_pct}%${reset}"
-    [ -n "$seven_day_remaining" ] && out+=" ${dim}in ${seven_day_remaining}${reset}"
+    seg=" ${seven_day_bar} ${cyan}${seven_day_pct}%${reset}"
+    [ -n "$seven_day_remaining" ] && seg+=" ${dim}in ${seven_day_remaining}${reset}"
+    segments+=("$seg")
 fi
 
 # Version
 version=$(echo "$input" | jq -r '.version // empty')
 if [ -n "$version" ]; then
-    out+="${sep}${dim}v${version}${reset}"
+    segments+=("${dim}v${version}${reset}")
 fi
 
-# Output single line
+# ===== Join segments, wrapping to more lines when the terminal is narrow =====
+# Claude Code passes the terminal width in COLUMNS; keep 4 columns for its padding.
+max_width=0
+[[ "$COLUMNS" =~ ^[0-9]+$ ]] && max_width=$(( COLUMNS - 4 ))
+
+sep_len=3
+
+# Visible width of a segment: drop color codes (literal \033 or real ESC from
+# build_bar), count each bar dot as one column.
+esc=$(printf '\033')
+visible_len() {
+    local s="$1"
+    s=$(printf '%s' "$s" | sed -e 's/\\033\[[0-9;]*m//g' -e "s/${esc}\[[0-9;]*m//g")
+    s="${s//●/x}"
+    s="${s//○/x}"
+    seg_len=${#s}
+}
+
+# Does everything fit on one line?
+wrap=0
+if [ "$max_width" -gt 0 ]; then
+    total=0
+    for seg in "${segments[@]}"; do
+        [ "$seg" = "BREAK" ] && continue
+        visible_len "$seg"
+        [ "$total" -gt 0 ] && total=$(( total + sep_len ))
+        total=$(( total + seg_len ))
+    done
+    [ "$total" -gt "$max_width" ] && wrap=1
+fi
+
+out=""
+line_len=0
+force_break=0
+for seg in "${segments[@]}"; do
+    if [ "$seg" = "BREAK" ]; then
+        [ "$wrap" -eq 1 ] && force_break=1
+        continue
+    fi
+    visible_len "$seg"
+    if [ -z "$out" ]; then
+        out="${seg# }"
+        visible_len "$out"
+        line_len=$seg_len
+    elif [ "$force_break" -eq 1 ] || { [ "$wrap" -eq 1 ] && [ $(( line_len + sep_len + seg_len )) -gt "$max_width" ]; }; then
+        seg="${seg# }"
+        visible_len "$seg"
+        out+="\n${seg}"
+        line_len=$seg_len
+    else
+        out+="${sep}${seg}"
+        line_len=$(( line_len + sep_len + seg_len ))
+    fi
+    force_break=0
+done
+
 printf "%b" "$out"
 
 exit 0

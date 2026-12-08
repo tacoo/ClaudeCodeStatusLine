@@ -1,10 +1,11 @@
-# Single line: CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 # Windows-only PowerShell version of statusline.sh
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.6"
+$Version = "1.0.7"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -108,28 +109,26 @@ $totalTokens = Format-Tokens $size
 $pctUsed   = if ($data.context_window.used_percentage) { [math]::Round([double]$data.context_window.used_percentage) } else { 0 }
 $pctRemain = if ($data.context_window.remaining_percentage) { [math]::Round([double]$data.context_window.remaining_percentage) } else { 100 }
 
-# ===== Build single-line output =====
-$out = ""
+# ===== Build segments =====
+$segments = New-Object System.Collections.Generic.List[string]
+$BreakMark = "BREAK"
+$sep = " ${dim}|${reset} "
 
 # Current working directory
 $cwd = $data.cwd
 if ($cwd) {
     $displayDir = Split-Path -Leaf $cwd
     $gitBranch = & git -C $cwd rev-parse --abbrev-ref HEAD 2>$null
-    $out += "${cyan}${displayDir}${reset}"
+    $seg = "${cyan}${displayDir}${reset}"
     if ($gitBranch) {
-        $out += "${dim}@${reset}${green}${gitBranch}${reset}"
+        $seg += "${dim}@${reset}${green}${gitBranch}${reset}"
     }
+    $segments.Add($seg)
 }
 
-$sep = " ${dim}|${reset} "
-
-$out += $sep
-$out += "${orange}${usedTokens}/${totalTokens}${reset}"
-$out += $sep
-$out += "${green}${pctUsed}%${reset} ${dim}used${reset}"
-$out += $sep
-$out += "${cyan}${pctRemain}%${reset} ${dim}remain${reset}"
+$segments.Add("${orange}${usedTokens}/${totalTokens}${reset}")
+$segments.Add("${green}${pctUsed}%${reset} ${dim}used${reset}")
+$segments.Add("${cyan}${pctRemain}%${reset} ${dim}remain${reset}")
 
 # Prompt cache (context) timeout in minutes
 $cacheExpires = $data.prompt_cache.expires_at
@@ -138,11 +137,14 @@ if ($null -ne $cacheExpires) {
     if ($cacheDiff -gt 0) {
         $cacheMins = [long][math]::Ceiling($cacheDiff / 60)
         $cacheColor = if ($cacheMins -le 1) { $yellow } else { $green }
-        $out += "${sep}${dim}cache${reset} ${cacheColor}${cacheMins}m${reset}"
+        $segments.Add("${dim}cache${reset} ${cacheColor}${cacheMins}m${reset}")
     } else {
-        $out += "${sep}${dim}cache${reset} ${red}cold${reset}"
+        $segments.Add("${dim}cache${reset} ${red}cold${reset}")
     }
 }
+
+# Preferred line break when everything does not fit on one line
+$segments.Add($BreakMark)
 
 # ===== Rate limits from status line JSON =====
 $barWidth = 6
@@ -155,8 +157,9 @@ if ($null -ne $fiveHourPct) {
     $fiveHourRemaining = Format-Remaining $fiveHourReset
     $fiveHourBar = Build-Bar $fiveHourPct $barWidth
 
-    $out += "${sep} ${fiveHourBar} ${cyan}${fiveHourPct}%${reset}"
-    if ($fiveHourRemaining) { $out += " ${dim}in ${fiveHourRemaining}${reset}" }
+    $seg = " ${fiveHourBar} ${cyan}${fiveHourPct}%${reset}"
+    if ($fiveHourRemaining) { $seg += " ${dim}in ${fiveHourRemaining}${reset}" }
+    $segments.Add($seg)
 }
 
 # 7-day limit
@@ -167,17 +170,65 @@ if ($null -ne $sevenDayPct) {
     $sevenDayRemaining = Format-Remaining $sevenDayReset
     $sevenDayBar = Build-Bar $sevenDayPct $barWidth
 
-    $out += "${sep} ${sevenDayBar} ${cyan}${sevenDayPct}%${reset}"
-    if ($sevenDayRemaining) { $out += " ${dim}in ${sevenDayRemaining}${reset}" }
+    $seg = " ${sevenDayBar} ${cyan}${sevenDayPct}%${reset}"
+    if ($sevenDayRemaining) { $seg += " ${dim}in ${sevenDayRemaining}${reset}" }
+    $segments.Add($seg)
 }
 
 # Version
 $version = $data.version
 if ($version) {
-    $out += "${sep}${dim}v${version}${reset}"
+    $segments.Add("${dim}v${version}${reset}")
 }
 
-# Output single line
+# ===== Join segments, wrapping to more lines when the terminal is narrow =====
+# Claude Code passes the terminal width in COLUMNS; keep 4 columns for its padding.
+$maxWidth = 0
+$cols = 0
+if ([int]::TryParse("$env:COLUMNS", [ref]$cols) -and $cols -gt 0) { $maxWidth = $cols - 4 }
+
+$sepLen = 3
+
+# Visible width of a segment: drop color codes.
+function Get-VisibleLength([string]$s) {
+    return ($s -replace "$([char]0x1b)\[[0-9;]*m", '').Length
+}
+
+# Does everything fit on one line?
+$wrap = $false
+if ($maxWidth -gt 0) {
+    $total = 0
+    foreach ($seg in $segments) {
+        if ($seg -eq $BreakMark) { continue }
+        if ($total -gt 0) { $total += $sepLen }
+        $total += Get-VisibleLength $seg
+    }
+    $wrap = $total -gt $maxWidth
+}
+
+$out = ""
+$lineLen = 0
+$forceBreak = $false
+foreach ($seg in $segments) {
+    if ($seg -eq $BreakMark) {
+        if ($wrap) { $forceBreak = $true }
+        continue
+    }
+    $segLen = Get-VisibleLength $seg
+    if (-not $out) {
+        $out = $seg.TrimStart(' ')
+        $lineLen = Get-VisibleLength $out
+    } elseif ($forceBreak -or ($wrap -and ($lineLen + $sepLen + $segLen) -gt $maxWidth)) {
+        $seg = $seg.TrimStart(' ')
+        $out += "`n$seg"
+        $lineLen = Get-VisibleLength $seg
+    } else {
+        $out += "$sep$seg"
+        $lineLen += $sepLen + $segLen
+    }
+    $forceBreak = $false
+}
+
 $out
 
 exit 0

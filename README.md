@@ -1,6 +1,6 @@
 # Claude Code Status Line
 
-A custom status line for [Claude Code](https://claude.com/claude-code) that displays token usage, rate limits, and remaining time in a single compact line.
+A custom status line for [Claude Code](https://claude.com/claude-code) that displays token usage, rate limits, and remaining time in a compact line (wrapping onto two lines in narrow terminals).
 
 ## Screenshot
 
@@ -19,6 +19,8 @@ A custom status line for [Claude Code](https://claude.com/claude-code) that disp
 | **Version** | Claude Code version (e.g., v2.1.80) |
 
 Progress bars change color based on usage: green → orange → yellow → red.
+
+When the terminal is too narrow for one line, the status line wraps: context info goes on the first line and rate limits on the second (and further lines if still too narrow). The width comes from the `COLUMNS` variable Claude Code passes to the script, so the layout adjusts the next time the status line refreshes after a resize.
 
 `refreshInterval` (seconds) keeps the cache countdown ticking while Claude Code is idle; without it the status line only updates on new activity.
 
