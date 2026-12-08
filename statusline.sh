@@ -27,6 +27,13 @@ if [ -z "$input" ]; then
     exit 0
 fi
 
+if [ "$1" = "--dump" ]; then
+    timestamp=$(date +%Y%m%d%H%M%S)
+    script_dir=$(cd "$(dirname "$0")" && pwd)
+    dump_file="${script_dir}/statusline.${timestamp}.json"
+    printf "%s" "$input" | jq . > "$dump_file" 2>/dev/null
+fi
+
 # ANSI colors matching oh-my-posh theme
 orange='\033[38;2;255;176;85m'
 green='\033[38;2;0;160;0m'

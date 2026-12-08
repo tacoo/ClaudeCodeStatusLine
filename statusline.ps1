@@ -32,6 +32,13 @@ if (-not $jsonInput) {
 
 $data = $jsonInput | ConvertFrom-Json
 
+if ($args -contains '--dump') {
+    $timestamp = Get-Date -Format "yyyyMMddHHmmss"
+    $scriptDir = Split-Path -Parent $PSCommandPath
+    $dumpFile = Join-Path $scriptDir "statusline.$timestamp.json"
+    $data | ConvertTo-Json -Depth 100 | Out-File -FilePath $dumpFile -Encoding utf8
+}
+
 # ANSI colors matching oh-my-posh theme
 $e       = [char]0x1b
 $orange  = "$e[38;2;255;176;85m"
