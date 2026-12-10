@@ -5,7 +5,7 @@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.7"
+$Version = "1.0.8"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -103,8 +103,24 @@ $cacheCreate = if ($data.context_window.current_usage.cache_creation_input_token
 $cacheRead   = if ($data.context_window.current_usage.cache_read_input_tokens) { [long]$data.context_window.current_usage.cache_read_input_tokens } else { 0 }
 $current = $inputTokens + $cacheCreate + $cacheRead
 
+# Claude Code may compute used_percentage against a smaller effective limit
+# than context_window_size (e.g. ~400k while the size says 1M). Derive the
+# limit from the percentage so tokens and % agree. Keep context_window_size
+# when it is consistent with the (rounded) percentage; otherwise round the
+# derived limit to the nearest 50k.
+$effSize = $size
+$rawPct = if ($data.context_window.used_percentage) { [double]$data.context_window.used_percentage } else { 0 }
+if ($rawPct -gt 0 -and $current -gt 0) {
+    $lo = $current * 100 / ($rawPct + 0.5)
+    $hi = if ($rawPct -gt 0.5) { $current * 100 / ($rawPct - 0.5) } else { [double]::PositiveInfinity }
+    if (-not ($size -ge $lo -and $size -le $hi)) {
+        $est = [math]::Round(($current * 100 / $rawPct) / 50000, [MidpointRounding]::AwayFromZero) * 50000
+        $effSize = [long][math]::Min([math]::Max($est, 50000), $size)
+    }
+}
+
 $usedTokens  = Format-Tokens $current
-$totalTokens = Format-Tokens $size
+$totalTokens = Format-Tokens $effSize
 
 $pctUsed   = if ($data.context_window.used_percentage) { [math]::Round([double]$data.context_window.used_percentage) } else { 0 }
 $pctRemain = if ($data.context_window.remaining_percentage) { [math]::Round([double]$data.context_window.remaining_percentage) } else { 100 }

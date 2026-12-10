@@ -4,7 +4,7 @@
 
 set -f  # disable globbing
 
-VERSION="1.0.4"
+VERSION="1.0.5"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -126,8 +126,25 @@ cache_create=$(echo "$input" | jq -r '.context_window.current_usage.cache_creati
 cache_read=$(echo "$input" | jq -r '.context_window.current_usage.cache_read_input_tokens // 0')
 current=$(( input_tokens + cache_create + cache_read ))
 
+# Claude Code may compute used_percentage against a smaller effective limit
+# than context_window_size (e.g. ~400k while the size says 1M). Derive the
+# limit from the percentage so tokens and % agree. Keep context_window_size
+# when it is consistent with the (rounded) percentage; otherwise round the
+# derived limit to the nearest 50k.
+eff_size=$(echo "$input" | jq -r --argjson cur "$current" --argjson size "$size" '
+    (.context_window.used_percentage // 0) as $p
+    | if $p > 0 and $cur > 0 then
+        ($cur * 100 / ($p + 0.5)) as $lo
+        | (if $p > 0.5 then $cur * 100 / ($p - 0.5) else infinite end) as $hi
+        | if $size >= $lo and $size <= $hi then $size
+          else ([((($cur * 100 / $p) / 50000) | round) * 50000, 50000] | max) as $e
+               | [$e, $size] | min
+          end
+      else $size end')
+[ -z "$eff_size" ] || [ "$eff_size" = "null" ] && eff_size=$size
+
 used_tokens=$(format_tokens $current)
-total_tokens=$(format_tokens $size)
+total_tokens=$(format_tokens $eff_size)
 
 # ===== Build segments =====
 segments=()
