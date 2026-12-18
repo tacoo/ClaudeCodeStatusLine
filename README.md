@@ -11,7 +11,7 @@ A custom status line for [Claude Code](https://claude.com/claude-code) that disp
 | Segment | Description |
 |---------|-------------|
 | **CWD@Branch** | Current folder name and git branch (if in a repo) |
-| **% Used / Remain** | Context window usage and remaining percentage in one segment (e.g. `41% used / 59% remain`) |
+| **% Used** | Context window usage percentage (e.g. `41% used`) |
 | **Cache** | Minutes until the prompt cache (context) expires, or `cold` once it has expired |
 | **5h** | 5-hour rate limit usage with progress bar and remaining time |
 | **7d** | 7-day rate limit usage with progress bar and remaining time |

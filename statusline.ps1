@@ -1,11 +1,11 @@
-# CWD@branch | %used / %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 # Windows-only PowerShell version of statusline.sh
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.9"
+$Version = "1.0.10"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -90,7 +90,6 @@ function Format-Remaining([long]$resetEpoch) {
 # ===== Extract data from JSON =====
 
 $pctUsed   = if ($data.context_window.used_percentage) { [math]::Round([double]$data.context_window.used_percentage) } else { 0 }
-$pctRemain = if ($data.context_window.remaining_percentage) { [math]::Round([double]$data.context_window.remaining_percentage) } else { 100 }
 
 # ===== Build segments =====
 $segments = New-Object System.Collections.Generic.List[string]
@@ -109,7 +108,7 @@ if ($cwd) {
     $segments.Add($seg)
 }
 
-$segments.Add("${green}${pctUsed}%${reset} ${dim}used /${reset} ${cyan}${pctRemain}%${reset} ${dim}remain${reset}")
+$segments.Add("${green}${pctUsed}%${reset} ${dim}used${reset}")
 
 # Prompt cache (context) timeout in minutes
 $cacheExpires = $data.prompt_cache.expires_at

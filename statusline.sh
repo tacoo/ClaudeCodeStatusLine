@@ -1,10 +1,10 @@
 #!/bin/bash
-# CWD@branch | %used / %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 
 set -f  # disable globbing
 
-VERSION="1.0.6"
+VERSION="1.0.7"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -100,9 +100,8 @@ format_remaining() {
 
 # ===== Extract data from JSON =====
 
-# Pre-computed percentages
+# Pre-computed percentage
 pct_used=$(echo "$input" | jq -r '(.context_window.used_percentage // 0) | round')
-pct_remain=$(echo "$input" | jq -r '(.context_window.remaining_percentage // 100) | round')
 
 # ===== Build segments =====
 segments=()
@@ -120,7 +119,7 @@ if [ -n "$cwd" ]; then
     segments+=("$seg")
 fi
 
-segments+=("${green}${pct_used}%${reset} ${dim}used /${reset} ${cyan}${pct_remain}%${reset} ${dim}remain${reset}")
+segments+=("${green}${pct_used}%${reset} ${dim}used${reset}")
 
 # Prompt cache (context) timeout in minutes
 cache_expires=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty | floor')
