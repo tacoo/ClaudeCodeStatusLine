@@ -1,10 +1,10 @@
 #!/bin/bash
-# CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used / %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 
 set -f  # disable globbing
 
-VERSION="1.0.5"
+VERSION="1.0.6"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -44,18 +44,6 @@ yellow='\033[38;2;230;200;0m'
 white='\033[38;2;220;220;220m'
 dim='\033[2m'
 reset='\033[0m'
-
-# Format token counts (e.g., 50k / 200k)
-format_tokens() {
-    local num=$1
-    if [ "$num" -ge 1000000 ]; then
-        awk "BEGIN {printf \"%.1fm\", $num / 1000000}"
-    elif [ "$num" -ge 1000 ]; then
-        awk "BEGIN {printf \"%.0fk\", $num / 1000}"
-    else
-        printf "%d" "$num"
-    fi
-}
 
 # Build a colored progress bar
 # Usage: build_bar <pct> <width>
@@ -112,39 +100,9 @@ format_remaining() {
 
 # ===== Extract data from JSON =====
 
-# Context window
-size=$(echo "$input" | jq -r '.context_window.context_window_size // 200000')
-[ "$size" -eq 0 ] 2>/dev/null && size=200000
-
 # Pre-computed percentages
 pct_used=$(echo "$input" | jq -r '(.context_window.used_percentage // 0) | round')
 pct_remain=$(echo "$input" | jq -r '(.context_window.remaining_percentage // 100) | round')
-
-# Token counts for display
-input_tokens=$(echo "$input" | jq -r '.context_window.current_usage.input_tokens // 0')
-cache_create=$(echo "$input" | jq -r '.context_window.current_usage.cache_creation_input_tokens // 0')
-cache_read=$(echo "$input" | jq -r '.context_window.current_usage.cache_read_input_tokens // 0')
-current=$(( input_tokens + cache_create + cache_read ))
-
-# Claude Code may compute used_percentage against a smaller effective limit
-# than context_window_size (e.g. ~400k while the size says 1M). Derive the
-# limit from the percentage so tokens and % agree. Keep context_window_size
-# when it is consistent with the (rounded) percentage; otherwise round the
-# derived limit to the nearest 50k.
-eff_size=$(echo "$input" | jq -r --argjson cur "$current" --argjson size "$size" '
-    (.context_window.used_percentage // 0) as $p
-    | if $p > 0 and $cur > 0 then
-        ($cur * 100 / ($p + 0.5)) as $lo
-        | (if $p > 0.5 then $cur * 100 / ($p - 0.5) else infinite end) as $hi
-        | if $size >= $lo and $size <= $hi then $size
-          else ([((($cur * 100 / $p) / 50000) | round) * 50000, 50000] | max) as $e
-               | [$e, $size] | min
-          end
-      else $size end')
-[ -z "$eff_size" ] || [ "$eff_size" = "null" ] && eff_size=$size
-
-used_tokens=$(format_tokens $current)
-total_tokens=$(format_tokens $eff_size)
 
 # ===== Build segments =====
 segments=()
@@ -162,9 +120,7 @@ if [ -n "$cwd" ]; then
     segments+=("$seg")
 fi
 
-segments+=("${orange}${used_tokens}/${total_tokens}${reset}")
-segments+=("${green}${pct_used}%${reset} ${dim}used${reset}")
-segments+=("${cyan}${pct_remain}%${reset} ${dim}remain${reset}")
+segments+=("${green}${pct_used}%${reset} ${dim}used /${reset} ${cyan}${pct_remain}%${reset} ${dim}remain${reset}")
 
 # Prompt cache (context) timeout in minutes
 cache_expires=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty | floor')

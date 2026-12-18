@@ -1,6 +1,6 @@
 # Claude Code Status Line
 
-A custom status line for [Claude Code](https://claude.com/claude-code) that displays token usage, rate limits, and remaining time in a compact line (wrapping onto two lines in narrow terminals).
+A custom status line for [Claude Code](https://claude.com/claude-code) that displays context usage, rate limits, and remaining time in a compact line (wrapping onto two lines in narrow terminals).
 
 ## Screenshot
 
@@ -11,8 +11,7 @@ A custom status line for [Claude Code](https://claude.com/claude-code) that disp
 | Segment | Description |
 |---------|-------------|
 | **CWD@Branch** | Current folder name and git branch (if in a repo) |
-| **Tokens** | Used / total context window tokens (the total is derived from Claude Code's usage percentage, so it can be smaller than the model's window, e.g. `163k/400k` on a 1M model) |
-| **% Used / Remain** | Context window usage percentage |
+| **% Used / Remain** | Context window usage and remaining percentage in one segment (e.g. `41% used / 59% remain`) |
 | **Cache** | Minutes until the prompt cache (context) expires, or `cold` once it has expired |
 | **5h** | 5-hour rate limit usage with progress bar and remaining time |
 | **7d** | 7-day rate limit usage with progress bar and remaining time |

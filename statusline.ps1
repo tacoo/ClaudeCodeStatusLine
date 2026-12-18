@@ -1,11 +1,11 @@
-# CWD@branch | tokens | %used | %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used / %remain | cache Xm | 5h bar in Xh | 7d bar in Xd
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 # Windows-only PowerShell version of statusline.sh
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.8"
+$Version = "1.0.9"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -51,12 +51,6 @@ $white   = "$e[38;2;220;220;220m"
 $dim     = "$e[2m"
 $reset   = "$e[0m"
 
-function Format-Tokens([long]$num) {
-    if ($num -ge 1000000) { return "{0:F1}m" -f ($num / 1000000) }
-    if ($num -ge 1000)    { return "{0:F0}k" -f ($num / 1000) }
-    return "$num"
-}
-
 function Build-Bar([int]$pct, [int]$width) {
     if ($pct -lt 0)   { $pct = 0 }
     if ($pct -gt 100)  { $pct = 100 }
@@ -95,33 +89,6 @@ function Format-Remaining([long]$resetEpoch) {
 
 # ===== Extract data from JSON =====
 
-$size = if ($data.context_window.context_window_size) { [long]$data.context_window.context_window_size } else { 200000 }
-if ($size -eq 0) { $size = 200000 }
-
-$inputTokens = if ($data.context_window.current_usage.input_tokens) { [long]$data.context_window.current_usage.input_tokens } else { 0 }
-$cacheCreate = if ($data.context_window.current_usage.cache_creation_input_tokens) { [long]$data.context_window.current_usage.cache_creation_input_tokens } else { 0 }
-$cacheRead   = if ($data.context_window.current_usage.cache_read_input_tokens) { [long]$data.context_window.current_usage.cache_read_input_tokens } else { 0 }
-$current = $inputTokens + $cacheCreate + $cacheRead
-
-# Claude Code may compute used_percentage against a smaller effective limit
-# than context_window_size (e.g. ~400k while the size says 1M). Derive the
-# limit from the percentage so tokens and % agree. Keep context_window_size
-# when it is consistent with the (rounded) percentage; otherwise round the
-# derived limit to the nearest 50k.
-$effSize = $size
-$rawPct = if ($data.context_window.used_percentage) { [double]$data.context_window.used_percentage } else { 0 }
-if ($rawPct -gt 0 -and $current -gt 0) {
-    $lo = $current * 100 / ($rawPct + 0.5)
-    $hi = if ($rawPct -gt 0.5) { $current * 100 / ($rawPct - 0.5) } else { [double]::PositiveInfinity }
-    if (-not ($size -ge $lo -and $size -le $hi)) {
-        $est = [math]::Round(($current * 100 / $rawPct) / 50000, [MidpointRounding]::AwayFromZero) * 50000
-        $effSize = [long][math]::Min([math]::Max($est, 50000), $size)
-    }
-}
-
-$usedTokens  = Format-Tokens $current
-$totalTokens = Format-Tokens $effSize
-
 $pctUsed   = if ($data.context_window.used_percentage) { [math]::Round([double]$data.context_window.used_percentage) } else { 0 }
 $pctRemain = if ($data.context_window.remaining_percentage) { [math]::Round([double]$data.context_window.remaining_percentage) } else { 100 }
 
@@ -142,9 +109,7 @@ if ($cwd) {
     $segments.Add($seg)
 }
 
-$segments.Add("${orange}${usedTokens}/${totalTokens}${reset}")
-$segments.Add("${green}${pctUsed}%${reset} ${dim}used${reset}")
-$segments.Add("${cyan}${pctRemain}%${reset} ${dim}remain${reset}")
+$segments.Add("${green}${pctUsed}%${reset} ${dim}used /${reset} ${cyan}${pctRemain}%${reset} ${dim}remain${reset}")
 
 # Prompt cache (context) timeout in minutes
 $cacheExpires = $data.prompt_cache.expires_at
