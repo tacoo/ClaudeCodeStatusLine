@@ -1,10 +1,10 @@
 #!/bin/bash
-# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd | model effort
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 
 set -f  # disable globbing
 
-VERSION="1.0.7"
+VERSION="1.0.8"
 
 if [ "$1" = "--update" ]; then
     old_version="$VERSION"
@@ -165,10 +165,13 @@ if [ -n "$seven_day_pct" ]; then
     segments+=("$seg")
 fi
 
-# Version
-version=$(echo "$input" | jq -r '.version // empty')
-if [ -n "$version" ]; then
-    segments+=("${dim}v${version}${reset}")
+# Model and effort level (e.g. "Opus 4.7 max"); drop the "(1M context)" suffix
+model_name=$(echo "$input" | jq -r '.model.display_name // .model.id // empty | sub(" *\\(.*\\)$"; "")')
+effort=$(echo "$input" | jq -r '.effort.level // empty')
+if [ -n "$model_name" ]; then
+    seg="${white}${model_name}${reset}"
+    [ -n "$effort" ] && seg+=" ${dim}${effort}${reset}"
+    segments+=("$seg")
 fi
 
 # ===== Join segments, wrapping to more lines when the terminal is narrow =====

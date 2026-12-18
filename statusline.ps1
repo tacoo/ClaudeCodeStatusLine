@@ -1,11 +1,11 @@
-# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd
+# CWD@branch | %used | cache Xm | 5h bar in Xh | 7d bar in Xd | model effort
 # One line; wraps onto more lines when the terminal (COLUMNS) is too narrow
 # Windows-only PowerShell version of statusline.sh
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = "1.0.10"
+$Version = "1.0.11"
 
 if ($args -contains '--update') {
     $oldVersion = $Version
@@ -155,10 +155,15 @@ if ($null -ne $sevenDayPct) {
     $segments.Add($seg)
 }
 
-# Version
-$version = $data.version
-if ($version) {
-    $segments.Add("${dim}v${version}${reset}")
+# Model and effort level (e.g. "Opus 4.7 max"); drop the "(1M context)" suffix
+$modelName = $data.model.display_name
+if (-not $modelName) { $modelName = $data.model.id }
+if ($modelName) {
+    $modelName = $modelName -replace '\s*\(.*\)$', ''
+    $seg = "${white}${modelName}${reset}"
+    $effort = $data.effort.level
+    if ($effort) { $seg += " ${dim}${effort}${reset}" }
+    $segments.Add($seg)
 }
 
 # ===== Join segments, wrapping to more lines when the terminal is narrow =====

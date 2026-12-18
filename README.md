@@ -15,7 +15,7 @@ A custom status line for [Claude Code](https://claude.com/claude-code) that disp
 | **Cache** | Minutes until the prompt cache (context) expires, or `cold` once it has expired |
 | **5h** | 5-hour rate limit usage with progress bar and remaining time |
 | **7d** | 7-day rate limit usage with progress bar and remaining time |
-| **Version** | Claude Code version (e.g., v2.1.80) |
+| **Model** | Model name and effort level (e.g., `Opus 4.7 max`; effort is omitted when not set) |
 
 Progress bars change color based on usage: green → orange → yellow → red.
 
